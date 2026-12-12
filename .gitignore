@@ -1,0 +1,15 @@
+# Dependencies & build outputs
+node_modules/
+frontend/dist/
+frontend/.env
+frontend/.env.local
+
+# Python & databases
+__pycache__/
+.venv/
+*.db
+*.sqlite3
+
+# OS & editor
+.DS_Store
+Thumbs.db
