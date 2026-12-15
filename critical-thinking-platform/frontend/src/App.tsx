@@ -4,19 +4,18 @@ import {
   Check,
   CheckCircle2,
   Copy,
-  Database,
   Lock,
   MessageSquare,
   RotateCcw,
   Scale,
   Send,
+  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import { StudentDataModal } from './components/StudentDataModal';
 import { DEBATE_TOPICS } from './data/topics';
 import {
   getCompletedTopicIds,
-  getLocalStudentRecords,
   replyDebateSession,
   startDebateSession,
 } from './services/debateClient';
@@ -31,7 +30,6 @@ const STANCE_OPTIONS: Array<{ value: StanceType; label: string; desc: string }> 
 export function App() {
   const [selectedTopicId, setSelectedTopicId] = useState<string>(DEBATE_TOPICS[0].id);
   const [completedIds, setCompletedIds] = useState<string[]>(() => getCompletedTopicIds());
-  const [savedCount, setSavedCount] = useState<number>(() => getLocalStudentRecords().length);
   const [learnerName, setLearnerName] = useState('');
   const [stance, setStance] = useState<StanceType>('agree');
   const [initialReason, setInitialReason] = useState('');
@@ -74,7 +72,6 @@ export function App() {
       });
       setSession(started);
       setInitialReason('');
-      setSavedCount(getLocalStudentRecords().length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start debate.');
     } finally {
@@ -92,7 +89,6 @@ export function App() {
       setSession(updated);
       setReplyText('');
       setCompletedIds(getCompletedTopicIds());
-      setSavedCount(getLocalStudentRecords().length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit reply.');
     } finally {
@@ -150,8 +146,8 @@ export function App() {
               onClick={() => setDataModalOpen(true)}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100"
             >
-              <Database className="h-3.5 w-3.5 text-indigo-600" />
-              All Student Answers ({savedCount})
+              <ShieldCheck className="h-3.5 w-3.5 text-indigo-600" />
+              Teacher Portal
             </button>
           </div>
         </div>

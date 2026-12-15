@@ -1,3 +1,4 @@
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { DEBATE_TOPICS } from '../data/topics';
 import type {
   DebateSession,
@@ -9,11 +10,26 @@ import type {
 
 const COMPLETED_STORAGE_KEY = 'ct_debate_completed_topics_v1';
 const ALL_SESSIONS_STORAGE_KEY = 'ct_debate_all_sessions_v1';
+const TEACHER_SESSION_KEY = 'ct_debate_teacher_session_v1';
 const localSessions = new Map<string, DebateSession>();
+
+let cachedSupabase: SupabaseClient | null | undefined;
+
+function getSupabaseClient(): SupabaseClient | null {
+  if (cachedSupabase !== undefined) return cachedSupabase;
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+  const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
+  cachedSupabase = url && anonKey ? createClient(url, anonKey) : null;
+  return cachedSupabase;
+}
 
 function getApiBaseUrl(): string | null {
   const raw = import.meta.env.VITE_API_BASE_URL?.trim();
   return raw ? raw.replace(/\/+$/, '') : null;
+}
+
+export function isCloudSyncEnabled(): boolean {
+  return Boolean(getSupabaseClient() || getApiBaseUrl());
 }
 
 function extractSnippet(text: string, maxLen = 48): string {
@@ -35,12 +51,18 @@ function buildLocalFollowup(
         : stance === 'disagree'
           ? topic.disagreeChallenge
           : topic.nuancedChallenge;
-    return `You raised an interesting point ("${snippet}"). Let's stress-test that view from the opposing side: ${challenge}`;
+    const challengeZh =
+      stance === 'agree'
+        ? topic.agreeChallengeZh
+        : stance === 'disagree'
+          ? topic.disagreeChallengeZh
+          : topic.nuancedChallengeZh;
+    return `You raised an interesting point ("${snippet}"). Let's stress-test that view from the opposing side: ${challenge}\n（中文翻譯：${challengeZh}）`;
   }
   if (roundNumber === 2) {
-    return `Good follow-up ("${snippet}"). Now let's move from critique to trade-offs: ${topic.tradeoffPrompt}`;
+    return `Good follow-up ("${snippet}"). Now let's move from critique to trade-offs: ${topic.tradeoffPrompt}\n（中文翻譯：${topic.tradeoffPromptZh}）`;
   }
-  return `Building on your point ("${snippet}"), consider one deeper question: ${topic.deepeningPrompt}`;
+  return `Building on your point ("${snippet}"), consider one deeper question: ${topic.deepeningPrompt}\n（中文翻譯：${topic.deepeningPromptZh}）`;
 }
 
 function buildLocalFeedback(
@@ -99,6 +121,29 @@ function saveLocalSessionRecord(session: DebateSession): void {
   localStorage.setItem(ALL_SESSIONS_STORAGE_KEY, JSON.stringify(existing));
 }
 
+async function syncSessionToSupabase(session: DebateSession): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (!supabase) return;
+
+  const topic = DEBATE_TOPICS.find((t) => t.id === session.topic_id);
+  const { error } = await supabase.rpc('save_debate_submission', {
+    p_session_id: session.session_id,
+    p_learner_name: session.learner_name,
+    p_topic_id: session.topic_id,
+    p_topic_number: topic?.number ?? 0,
+    p_proposition: session.proposition,
+    p_proposition_zh: topic?.propositionZh ?? session.proposition_zh ?? '',
+    p_stance: session.stance,
+    p_round_count: session.round_count,
+    p_is_threshold_met: session.is_threshold_met,
+    p_feedback_card: session.feedback_card,
+    p_turns: session.turns,
+  });
+  if (error) {
+    console.warn('Supabase sync failed:', error.message);
+  }
+}
+
 export function getLocalStudentRecords(): StudentAnswerRecord[] {
   try {
     const raw = localStorage.getItem(ALL_SESSIONS_STORAGE_KEY);
@@ -153,6 +198,7 @@ export async function startDebateSession(params: {
     if (!res.ok) throw new Error('Failed to start debate session.');
     const session = (await res.json()) as DebateSession;
     saveLocalSessionRecord(session);
+    await syncSessionToSupabase(session);
     return session;
   }
 
@@ -161,7 +207,7 @@ export async function startDebateSession(params: {
 
   const followup1 = buildLocalFollowup(topic, params.stance, 1, trimmedReason);
   const session: DebateSession = {
-    session_id: `local-debate-${Date.now()}`,
+    session_id: `debate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
     topic_id: topic.id,
     proposition: topic.proposition,
     proposition_zh: topic.propositionZh,
@@ -174,7 +220,7 @@ export async function startDebateSession(params: {
     feedback_card: null,
     created_at: new Date().toISOString(),
     turns: [
-      { turn_index: 1, speaker: 'system', content: `Proposition: ${topic.proposition}` },
+      { turn_index: 1, speaker: 'system', content: `Proposition: ${topic.proposition}\n（中文議題：${topic.propositionZh}）` },
       {
         turn_index: 2,
         speaker: 'student',
@@ -186,6 +232,7 @@ export async function startDebateSession(params: {
 
   localSessions.set(session.session_id, session);
   saveLocalSessionRecord(session);
+  await syncSessionToSupabase(session);
   return structuredClone(session);
 }
 
@@ -207,6 +254,7 @@ export async function replyDebateSession(
     const updated = (await res.json()) as DebateSession;
     if (updated.is_threshold_met) markTopicCompleted(updated.topic_id);
     saveLocalSessionRecord(updated);
+    await syncSessionToSupabase(updated);
     return updated;
   }
 
@@ -233,10 +281,82 @@ export async function replyDebateSession(
   }
 
   saveLocalSessionRecord(session);
+  await syncSessionToSupabase(session);
   return structuredClone(session);
 }
 
+export async function getTeacherEmail(): Promise<string | null> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data } = await supabase.auth.getUser();
+    if (!data.user) return null;
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .single();
+    return profile?.role === 'teacher' ? (data.user.email ?? 'Teacher') : null;
+  }
+  return localStorage.getItem(TEACHER_SESSION_KEY);
+}
+
+export async function signInTeacher(email: string, password: string): Promise<string> {
+  const cleanEmail = email.trim().toLowerCase();
+  const supabase = getSupabaseClient();
+
+  if (supabase) {
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: cleanEmail,
+      password,
+    });
+    if (error || !data.user) {
+      throw new Error(error?.message || 'Teacher sign-in failed.');
+    }
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('role')
+      .eq('id', data.user.id)
+      .single();
+    if (profile?.role !== 'teacher') {
+      await supabase.auth.signOut();
+      throw new Error('Access denied: only teacher accounts can view all student answers.');
+    }
+    return data.user.email ?? cleanEmail;
+  }
+
+  if (cleanEmail === 'teacher@demo.edu' && password === 'password123') {
+    localStorage.setItem(TEACHER_SESSION_KEY, cleanEmail);
+    return cleanEmail;
+  }
+  throw new Error('Invalid teacher credentials.');
+}
+
+export async function signOutTeacher(): Promise<void> {
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    await supabase.auth.signOut();
+  }
+  localStorage.removeItem(TEACHER_SESSION_KEY);
+}
+
 export async function fetchAllStudentAnswers(): Promise<StudentAnswerRecord[]> {
+  const teacher = await getTeacherEmail();
+  if (!teacher) {
+    throw new Error('Teacher authentication required to view student answers.');
+  }
+
+  const supabase = getSupabaseClient();
+  if (supabase) {
+    const { data, error } = await supabase
+      .from('debate_submissions')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error) {
+      throw new Error(`Failed to load student submissions: ${error.message}`);
+    }
+    return (data || []) as StudentAnswerRecord[];
+  }
+
   const base = getApiBaseUrl();
   if (base) {
     const res = await fetch(`${base}/api/v1/export`);

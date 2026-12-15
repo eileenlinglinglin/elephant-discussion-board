@@ -8,10 +8,15 @@ export interface DebateTopic {
   theme: string;
   themeZh: string;
   agreeChallenge: string;
+  agreeChallengeZh: string;
   disagreeChallenge: string;
+  disagreeChallengeZh: string;
   nuancedChallenge: string;
+  nuancedChallengeZh: string;
   tradeoffPrompt: string;
+  tradeoffPromptZh: string;
   deepeningPrompt: string;
+  deepeningPromptZh: string;
 }
 
 export interface DebateTurn {

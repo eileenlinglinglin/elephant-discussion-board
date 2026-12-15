@@ -32,24 +32,30 @@ def _rule_based_followup(
     if round_number == 1:
         if stance == "agree":
             challenge = topic["agree_challenge"]
+            challenge_zh = topic["agree_challenge_zh"]
         elif stance == "disagree":
             challenge = topic["disagree_challenge"]
+            challenge_zh = topic["disagree_challenge_zh"]
         else:
             challenge = topic["nuanced_challenge"]
+            challenge_zh = topic["nuanced_challenge_zh"]
         return (
             f'You raised an interesting point ("{snippet}"). '
-            f"Let's stress-test that view from the opposing side: {challenge}"
+            f"Let's stress-test that view from the opposing side: {challenge}\n"
+            f"（中文翻譯：{challenge_zh}）"
         )
 
     if round_number == 2:
         return (
             f'Good follow-up ("{snippet}"). Now let\'s move from critique to trade-offs: '
-            f"{topic['tradeoff_prompt']}"
+            f"{topic['tradeoff_prompt']}\n"
+            f"（中文翻譯：{topic['tradeoff_prompt_zh']}）"
         )
 
     return (
         f'Building on your point ("{snippet}"), consider one deeper question: '
-        f"{topic['deepening_prompt']}"
+        f"{topic['deepening_prompt']}\n"
+        f"（中文翻譯：{topic['deepening_prompt_zh']}）"
     )
 
 
@@ -112,8 +118,9 @@ async def generate_socratic_reply(
         f"Proposition: {topic['proposition']}\n"
         f"Student initial stance: {stance}\n"
         f"Goal: {stage_goal}\n"
-        "Constraints: Respond in English only, reference a specific idea from the student's latest answer, "
-        "and end with ONE thought-provoking question (max 65 words).\n\n"
+        "Constraints: Respond with ONE thought-provoking question in English (max 65 words) referencing "
+        "a specific idea from the student's latest answer, followed on a new line by its Traditional Chinese "
+        "translation prefixed with '（中文翻譯：' and ending with '）'.\n\n"
         f"Recent transcript:\n{transcript}\n"
         f"Latest student answer: {latest_student_message}"
     )
