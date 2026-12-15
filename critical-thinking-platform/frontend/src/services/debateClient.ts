@@ -4,9 +4,11 @@ import type {
   DebateTopic,
   FeedbackCard,
   StanceType,
+  StudentAnswerRecord,
 } from '../types/debate';
 
 const COMPLETED_STORAGE_KEY = 'ct_debate_completed_topics_v1';
+const ALL_SESSIONS_STORAGE_KEY = 'ct_debate_all_sessions_v1';
 const localSessions = new Map<string, DebateSession>();
 
 function getApiBaseUrl(): string | null {
@@ -70,6 +72,42 @@ function buildLocalFeedback(
   };
 }
 
+function saveLocalSessionRecord(session: DebateSession): void {
+  const topic = DEBATE_TOPICS.find((t) => t.id === session.topic_id);
+  const record: StudentAnswerRecord = {
+    session_id: session.session_id,
+    learner_name: session.learner_name,
+    topic_id: session.topic_id,
+    topic_number: topic?.number ?? null,
+    proposition: session.proposition,
+    proposition_zh: topic?.propositionZh ?? session.proposition_zh ?? '',
+    stance: session.stance,
+    round_count: session.round_count,
+    is_threshold_met: session.is_threshold_met,
+    created_at: session.created_at || new Date().toISOString(),
+    feedback_card: session.feedback_card,
+    turns: session.turns,
+  };
+
+  const existing = getLocalStudentRecords();
+  const idx = existing.findIndex((r) => r.session_id === record.session_id);
+  if (idx >= 0) {
+    existing[idx] = record;
+  } else {
+    existing.unshift(record);
+  }
+  localStorage.setItem(ALL_SESSIONS_STORAGE_KEY, JSON.stringify(existing));
+}
+
+export function getLocalStudentRecords(): StudentAnswerRecord[] {
+  try {
+    const raw = localStorage.getItem(ALL_SESSIONS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as StudentAnswerRecord[]) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function getCompletedTopicIds(): string[] {
   try {
     const raw = localStorage.getItem(COMPLETED_STORAGE_KEY);
@@ -93,6 +131,10 @@ export async function startDebateSession(params: {
   stance: StanceType;
   initialReason: string;
 }): Promise<DebateSession> {
+  const trimmedName = params.learnerName.trim();
+  if (!trimmedName) {
+    throw new Error('Please enter your name before typing your answer.');
+  }
   const trimmedReason = params.initialReason.trim();
   if (!trimmedReason) throw new Error('Please write your initial reasoning first.');
 
@@ -103,13 +145,15 @@ export async function startDebateSession(params: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         topic_id: params.topicId,
-        learner_name: params.learnerName.trim() || 'Student',
+        learner_name: trimmedName,
         stance: params.stance,
         initial_reason: trimmedReason,
       }),
     });
     if (!res.ok) throw new Error('Failed to start debate session.');
-    return (await res.json()) as DebateSession;
+    const session = (await res.json()) as DebateSession;
+    saveLocalSessionRecord(session);
+    return session;
   }
 
   const topic = DEBATE_TOPICS.find((t) => t.id === params.topicId);
@@ -120,13 +164,15 @@ export async function startDebateSession(params: {
     session_id: `local-debate-${Date.now()}`,
     topic_id: topic.id,
     proposition: topic.proposition,
+    proposition_zh: topic.propositionZh,
     theme: topic.theme,
-    learner_name: params.learnerName.trim() || 'Student',
+    learner_name: trimmedName,
     stance: params.stance,
     round_count: 1,
     min_rounds: 2,
     is_threshold_met: false,
     feedback_card: null,
+    created_at: new Date().toISOString(),
     turns: [
       { turn_index: 1, speaker: 'system', content: `Proposition: ${topic.proposition}` },
       {
@@ -139,6 +185,7 @@ export async function startDebateSession(params: {
   };
 
   localSessions.set(session.session_id, session);
+  saveLocalSessionRecord(session);
   return structuredClone(session);
 }
 
@@ -159,6 +206,7 @@ export async function replyDebateSession(
     if (!res.ok) throw new Error('Failed to submit reply.');
     const updated = (await res.json()) as DebateSession;
     if (updated.is_threshold_met) markTopicCompleted(updated.topic_id);
+    saveLocalSessionRecord(updated);
     return updated;
   }
 
@@ -184,5 +232,58 @@ export async function replyDebateSession(
     markTopicCompleted(session.topic_id);
   }
 
+  saveLocalSessionRecord(session);
   return structuredClone(session);
+}
+
+export async function fetchAllStudentAnswers(): Promise<StudentAnswerRecord[]> {
+  const base = getApiBaseUrl();
+  if (base) {
+    const res = await fetch(`${base}/api/v1/export`);
+    if (res.ok) {
+      return (await res.json()) as StudentAnswerRecord[];
+    }
+  }
+  return getLocalStudentRecords();
+}
+
+export function buildCsvExport(records: StudentAnswerRecord[]): string {
+  const escape = (val: string | number | null | undefined) => {
+    const str = String(val ?? '').replace(/"/g, '""');
+    return `"${str}"`;
+  };
+
+  const header = [
+    'Student Name',
+    'Topic #',
+    'Proposition (EN)',
+    'Proposition (ZH)',
+    'Stance',
+    'Exchanges',
+    'Threshold Met',
+    'Student Answers',
+    'Feedback Strengths',
+    'Created At',
+  ].join(',');
+
+  const rows = records.map((r) => {
+    const answers = r.turns
+      .filter((t) => t.speaker === 'student')
+      .map((t) => t.content)
+      .join(' | ');
+    return [
+      escape(r.learner_name),
+      escape(r.topic_number),
+      escape(r.proposition),
+      escape(r.proposition_zh),
+      escape(r.stance),
+      escape(r.round_count),
+      escape(r.is_threshold_met ? 'Yes' : 'No'),
+      escape(answers),
+      escape(r.feedback_card?.strengths ?? ''),
+      escape(r.created_at),
+    ].join(',');
+  });
+
+  return '\uFEFF' + [header, ...rows].join('\n');
 }

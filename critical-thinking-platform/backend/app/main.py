@@ -1,3 +1,5 @@
+import csv
+import io
 import json
 import os
 import uuid
@@ -6,6 +8,7 @@ from typing import List, Optional
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 from .db import get_conn, init_db
@@ -42,7 +45,7 @@ app.add_middleware(
 
 class StartDebateRequest(BaseModel):
     topic_id: str = Field(..., min_length=1)
-    learner_name: str = Field(default="Student", min_length=1, max_length=60)
+    learner_name: str = Field(..., min_length=1, max_length=60)
     stance: StanceType
     initial_reason: str = Field(..., min_length=1, max_length=2000)
 
@@ -132,7 +135,9 @@ def list_topics():
             "id": t["id"],
             "number": t["number"],
             "proposition": t["proposition"],
+            "proposition_zh": t["proposition_zh"],
             "theme": t["theme"],
+            "theme_zh": t["theme_zh"],
         }
         for t in TOPICS
     ]
@@ -144,11 +149,14 @@ async def start_debate(payload: StartDebateRequest):
     if not topic:
         raise HTTPException(status_code=404, detail="Unknown topic_id.")
 
+    learner = payload.learner_name.strip()
+    if not learner:
+        raise HTTPException(status_code=422, detail="Student name is required.")
+
     reason = payload.initial_reason.strip()
     if not reason:
         raise HTTPException(status_code=422, detail="Initial reasoning cannot be empty.")
 
-    learner = payload.learner_name.strip() or "Student"
     session_id = str(uuid.uuid4())
 
     followup_1 = await generate_socratic_reply(
@@ -279,3 +287,102 @@ def get_progress():
             """
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+@app.get("/api/v1/export")
+def export_all_debates():
+    with get_conn() as conn:
+        sessions = conn.execute(
+            """
+            SELECT id, topic_id, learner_name, stance, round_count, min_rounds,
+                   is_threshold_met, feedback_json, created_at
+            FROM debate_sessions
+            ORDER BY created_at DESC
+            """
+        ).fetchall()
+        turns = conn.execute(
+            """
+            SELECT session_id, turn_index, speaker, content
+            FROM debate_turns
+            ORDER BY session_id, turn_index ASC
+            """
+        ).fetchall()
+
+    turns_by_session: dict[str, list[dict]] = {}
+    for t in turns:
+        turns_by_session.setdefault(t["session_id"], []).append(
+            {
+                "turn_index": int(t["turn_index"]),
+                "speaker": t["speaker"],
+                "content": t["content"],
+            }
+        )
+
+    results = []
+    for s in sessions:
+        topic = TOPICS_BY_ID.get(s["topic_id"])
+        results.append(
+            {
+                "session_id": s["id"],
+                "learner_name": s["learner_name"],
+                "topic_id": s["topic_id"],
+                "topic_number": topic["number"] if topic else None,
+                "proposition": topic["proposition"] if topic else "",
+                "proposition_zh": topic["proposition_zh"] if topic else "",
+                "stance": s["stance"],
+                "round_count": int(s["round_count"]),
+                "is_threshold_met": bool(s["is_threshold_met"]),
+                "created_at": s["created_at"],
+                "feedback_card": json.loads(s["feedback_json"]) if s["feedback_json"] else None,
+                "turns": turns_by_session.get(s["id"], []),
+            }
+        )
+    return results
+
+
+@app.get("/api/v1/export.csv")
+def export_all_debates_csv():
+    records = export_all_debates()
+    buf = io.StringIO()
+    buf.write("\ufeff")
+    writer = csv.writer(buf)
+    writer.writerow(
+        [
+            "Student Name",
+            "Topic #",
+            "Proposition (EN)",
+            "Proposition (ZH)",
+            "Stance",
+            "Exchanges",
+            "Threshold Met",
+            "Student Answers",
+            "Feedback Strengths",
+            "Created At",
+        ]
+    )
+    for r in records:
+        student_answers = " | ".join(
+            t["content"] for t in r["turns"] if t["speaker"] == "student"
+        )
+        strengths = r["feedback_card"]["strengths"] if r["feedback_card"] else ""
+        writer.writerow(
+            [
+                r["learner_name"],
+                r["topic_number"],
+                r["proposition"],
+                r["proposition_zh"],
+                r["stance"],
+                r["round_count"],
+                "Yes" if r["is_threshold_met"] else "No",
+                student_answers,
+                strengths,
+                r["created_at"],
+            ]
+        )
+
+    buf.seek(0)
+    return StreamingResponse(
+        iter([buf.getvalue()]),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="student-debate-answers.csv"'},
+    )

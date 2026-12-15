@@ -20,6 +20,7 @@ def test_lists_all_ten_topics(client: TestClient):
     topics = res.json()
     assert len(topics) == 10
     assert topics[0]["number"] == 1
+    assert topics[0]["proposition_zh"]
     assert topics[9]["number"] == 10
 
 
@@ -73,7 +74,42 @@ def test_enforces_at_least_two_back_and_forth_exchanges(client: TestClient):
     assert r4.json()["round_count"] == 4
 
 
+def test_export_student_answers_json_and_csv(client: TestClient):
+    start = client.post(
+        "/api/v1/debates/start",
+        json={
+            "topic_id": "topic_03",
+            "learner_name": "Chloe",
+            "stance": "agree",
+            "initial_reason": "Selfies drive exotic pet demand.",
+        },
+    )
+    assert start.status_code == 200
+
+    exp_json = client.get("/api/v1/export")
+    assert exp_json.status_code == 200
+    data = exp_json.json()
+    assert len(data) == 1
+    assert data[0]["learner_name"] == "Chloe"
+    assert data[0]["proposition_zh"]
+
+    exp_csv = client.get("/api/v1/export.csv")
+    assert exp_csv.status_code == 200
+    assert "Chloe" in exp_csv.text
+
+
 def test_validation_errors(client: TestClient):
+    blank_name = client.post(
+        "/api/v1/debates/start",
+        json={
+            "topic_id": "topic_01",
+            "learner_name": "   ",
+            "stance": "agree",
+            "initial_reason": "Valid text",
+        },
+    )
+    assert blank_name.status_code == 422
+
     bad_topic = client.post(
         "/api/v1/debates/start",
         json={

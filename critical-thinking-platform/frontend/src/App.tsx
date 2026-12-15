@@ -4,15 +4,19 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  Database,
+  Lock,
   MessageSquare,
   RotateCcw,
   Scale,
   Send,
   Sparkles,
 } from 'lucide-react';
+import { StudentDataModal } from './components/StudentDataModal';
 import { DEBATE_TOPICS } from './data/topics';
 import {
   getCompletedTopicIds,
+  getLocalStudentRecords,
   replyDebateSession,
   startDebateSession,
 } from './services/debateClient';
@@ -27,14 +31,18 @@ const STANCE_OPTIONS: Array<{ value: StanceType; label: string; desc: string }> 
 export function App() {
   const [selectedTopicId, setSelectedTopicId] = useState<string>(DEBATE_TOPICS[0].id);
   const [completedIds, setCompletedIds] = useState<string[]>(() => getCompletedTopicIds());
-  const [learnerName, setLearnerName] = useState('Student');
+  const [savedCount, setSavedCount] = useState<number>(() => getLocalStudentRecords().length);
+  const [learnerName, setLearnerName] = useState('');
   const [stance, setStance] = useState<StanceType>('agree');
   const [initialReason, setInitialReason] = useState('');
   const [replyText, setReplyText] = useState('');
   const [session, setSession] = useState<DebateSession | null>(null);
+  const [dataModalOpen, setDataModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+
+  const hasName = learnerName.trim().length > 0;
 
   const activeTopic = useMemo(
     () => DEBATE_TOPICS.find((t) => t.id === selectedTopicId) ?? DEBATE_TOPICS[0],
@@ -51,6 +59,10 @@ export function App() {
 
   const handleStart = async (e: FormEvent) => {
     e.preventDefault();
+    if (!hasName) {
+      setError('Please enter your name before typing your answer.');
+      return;
+    }
     setError(null);
     setLoading(true);
     try {
@@ -62,6 +74,7 @@ export function App() {
       });
       setSession(started);
       setInitialReason('');
+      setSavedCount(getLocalStudentRecords().length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to start debate.');
     } finally {
@@ -79,6 +92,7 @@ export function App() {
       setSession(updated);
       setReplyText('');
       setCompletedIds(getCompletedTopicIds());
+      setSavedCount(getLocalStudentRecords().length);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit reply.');
     } finally {
@@ -90,6 +104,7 @@ export function App() {
     if (!session) return;
     const lines = [
       `Topic #${activeTopic.number}: ${session.proposition}`,
+      `中文議題：${activeTopic.propositionZh}`,
       `Student: ${session.learner_name} (${session.stance.toUpperCase()})`,
       '',
       ...session.turns.map((t) => `${t.speaker.toUpperCase()}: ${t.content}`),
@@ -126,10 +141,18 @@ export function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <div className="rounded-full bg-indigo-50 px-3.5 py-1.5 text-xs font-semibold text-indigo-700">
               Progress: {completedIds.length} / {DEBATE_TOPICS.length} Completed
             </div>
+            <button
+              type="button"
+              onClick={() => setDataModalOpen(true)}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:bg-slate-100"
+            >
+              <Database className="h-3.5 w-3.5 text-indigo-600" />
+              All Student Answers ({savedCount})
+            </button>
           </div>
         </div>
       </header>
@@ -168,8 +191,11 @@ export function App() {
                         <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
                       )}
                     </div>
-                    <p className="mt-1 line-clamp-2 text-xs font-medium leading-relaxed text-slate-800">
+                    <p className="mt-1 text-xs font-semibold leading-relaxed text-slate-900">
                       {topic.proposition}
+                    </p>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600">
+                      {topic.propositionZh}
                     </p>
                   </button>
                 );
@@ -184,11 +210,14 @@ export function App() {
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <span className="inline-block rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
-                  Topic #{activeTopic.number} · {activeTopic.theme}
+                  Topic #{activeTopic.number} · {activeTopic.theme}（{activeTopic.themeZh}）
                 </span>
                 <h2 className="mt-2 text-lg font-bold leading-snug text-slate-900 sm:text-xl">
                   “{activeTopic.proposition}”
                 </h2>
+                <p className="mt-1.5 text-sm font-medium text-slate-600">
+                  {activeTopic.propositionZh}
+                </p>
               </div>
 
               {session && (
@@ -218,27 +247,36 @@ export function App() {
 
             {!session ? (
               <form onSubmit={handleStart} className="mt-5 space-y-4">
-                <div>
-                  <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    Your Name (optional)
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/60 p-4">
+                  <label className="mb-1.5 block text-xs font-bold text-indigo-950">
+                    Step 1: Student Name (Required before answering / 請先輸入姓名再作答) *
                   </label>
                   <input
                     type="text"
+                    required
                     value={learnerName}
                     onChange={(e) => setLearnerName(e.target.value)}
-                    className="w-full max-w-xs rounded-xl border border-slate-300 px-3 py-2 text-sm focus:border-indigo-600 focus:outline-none"
+                    placeholder="Enter your full name or class number..."
+                    className="w-full max-w-sm rounded-xl border border-indigo-300 bg-white px-3.5 py-2 text-sm text-slate-900 focus:border-indigo-600 focus:outline-none"
                   />
+                  {!hasName && (
+                    <p className="mt-1.5 flex items-center gap-1 text-xs font-medium text-amber-700">
+                      <Lock className="h-3.5 w-3.5" />
+                      Please enter your name first to unlock the answer box below.
+                    </p>
+                  )}
                 </div>
 
-                <div>
+                <div className={!hasName ? 'pointer-events-none opacity-50' : ''}>
                   <span className="mb-2 block text-xs font-semibold text-slate-700">
-                    1. Choose Your Initial Stance
+                    Step 2: Choose Your Initial Stance
                   </span>
                   <div className="grid gap-2.5 sm:grid-cols-3">
                     {STANCE_OPTIONS.map((opt) => (
                       <button
                         key={opt.value}
                         type="button"
+                        disabled={!hasName}
                         onClick={() => setStance(opt.value)}
                         className={`cursor-pointer rounded-xl border p-3 text-left transition ${
                           stance === opt.value
@@ -253,16 +291,21 @@ export function App() {
                   </div>
                 </div>
 
-                <div>
+                <div className={!hasName ? 'pointer-events-none opacity-50' : ''}>
                   <label className="mb-1.5 block text-xs font-semibold text-slate-700">
-                    2. Explain Your Initial Reasoning (in English)
+                    Step 3: Explain Your Initial Reasoning (in English)
                   </label>
                   <textarea
                     rows={3}
                     required
+                    disabled={!hasName}
                     value={initialReason}
                     onChange={(e) => setInitialReason(e.target.value)}
-                    placeholder="Why do you hold this view? Give your strongest reason or example..."
+                    placeholder={
+                      hasName
+                        ? 'Why do you hold this view? Give your strongest reason or example...'
+                        : 'Enter your name in Step 1 first...'
+                    }
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm focus:border-indigo-600 focus:outline-none"
                   />
                 </div>
@@ -271,7 +314,7 @@ export function App() {
 
                 <button
                   type="submit"
-                  disabled={loading || !initialReason.trim()}
+                  disabled={loading || !hasName || !initialReason.trim()}
                   className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-700 disabled:opacity-50"
                 >
                   <Sparkles className="h-4 w-4" />
@@ -370,6 +413,11 @@ export function App() {
           </div>
         </section>
       </main>
+
+      <StudentDataModal
+        isOpen={dataModalOpen}
+        onClose={() => setDataModalOpen(false)}
+      />
     </div>
   );
 }
