@@ -1,0 +1,21 @@
+{
+  "title": "台灣歷史｜400年交會與轉折（高中版）",
+  "style": "vox-paper",
+  "target_audience": "高中",
+  "resolution": "1920x1080",
+  "fps": 30,
+  "hero_elements": ["taiwan-map-svg", "century-timeline-ribbon"],
+  "delivery_promise": "以 Vox 紙張拼貼、螢光筆與紅筆圈選呈現台灣 1624–1996 關鍵轉折",
+  "taste_profile": {
+    "pace": "crisp-editorial",
+    "density": "max-3-active-elements"
+  },
+  "scenes": [
+    { "id": "s1", "role": "hook", "year": "400 YEARS", "duration_ms": 8000 },
+    { "id": "s2", "role": "dutch", "year": "1624", "duration_ms": 9000 },
+    { "id": "s3", "role": "ming-qing", "year": "1662–1684", "duration_ms": 9500 },
+    { "id": "s4", "role": "japanese-era", "year": "1895", "duration_ms": 9500 },
+    { "id": "s5", "role": "martial-law-to-open", "year": "1945–1987", "duration_ms": 9500 },
+    { "id": "s6", "role": "democracy", "year": "1996–NOW", "duration_ms": 9500 }
+  ]
+}

@@ -1,0 +1,706 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vox Animation｜百年風華：臺中一中創校歷史</title>
+  <style>
+    :root {
+      --paper: #F4EFE6;
+      --paper-grid: rgba(20, 20, 19, 0.055);
+      --ink: #161615;
+      --muted: #5C5952;
+      --vox-yellow: #FFE600;
+      --brick-red: #B83A32;
+      --sage: #3D5E47;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #1C1B1A;
+      color: var(--ink);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", system-ui, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .player-shell {
+      width: 100%;
+      max-width: 1040px;
+      background: #121211;
+      border-radius: 18px;
+      padding: 14px;
+      box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    /* 16:9 Vox Stage */
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(to right, var(--paper-grid) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--paper-grid) 1px, transparent 1px);
+      background-size: 36px 36px;
+      border-radius: 10px;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    /* Subtle paper vignette */
+    .stage::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      background: radial-gradient(circle at center, transparent 58%, rgba(20, 20, 19, 0.12) 100%);
+    }
+
+    /* Top Vox Editorial Bar */
+    .vox-topbar {
+      position: absolute;
+      top: 18px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+    }
+
+    .vox-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--ink);
+      color: var(--vox-yellow);
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+    }
+
+    .chapter-pill {
+      background: rgba(255, 255, 255, 0.85);
+      border: 1.5px solid var(--ink);
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+
+    /* Scenes */
+    .scene {
+      position: absolute;
+      inset: 0;
+      padding: 68px 54px 56px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+      transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .scene.active {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+
+    .kicker {
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--brick-red);
+      text-transform: uppercase;
+      margin-bottom: 12px;
+    }
+
+    .headline {
+      font-family: "Noto Serif TC", "PMingLiU", Georgia, serif;
+      font-size: clamp(24px, 3.6vw, 46px);
+      font-weight: 900;
+      line-height: 1.26;
+      color: var(--ink);
+    }
+
+    .subcopy {
+      margin-top: 16px;
+      font-size: clamp(14px, 1.55vw, 19px);
+      line-height: 1.65;
+      color: #343330;
+      max-width: 780px;
+    }
+
+    /* Vox Highlighter Animation */
+    .hl {
+      position: relative;
+      display: inline-block;
+      padding: 0 6px;
+      z-index: 1;
+    }
+    .hl::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      bottom: 4px;
+      height: 76%;
+      width: 0%;
+      background: var(--vox-yellow);
+      z-index: -1;
+      transition: width 0.85s cubic-bezier(0.16, 1, 0.3, 1);
+      transition-delay: 0.35s;
+    }
+    .scene.active .hl::before {
+      width: 100%;
+    }
+
+    .hl-red::before {
+      background: rgba(184, 58, 50, 0.2);
+    }
+
+    /* Scene 1 Quote Box */
+    .monument-card {
+      margin-top: 24px;
+      background: #FFFDF8;
+      border: 2.5px solid var(--ink);
+      box-shadow: 8px 8px 0 var(--ink);
+      padding: 22px 26px;
+      max-width: 700px;
+      transform: scale(0.96);
+      opacity: 0;
+      transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.25s;
+    }
+    .scene.active .monument-card {
+      transform: scale(1);
+      opacity: 1;
+    }
+    .monument-quote {
+      font-family: "Noto Serif TC", serif;
+      font-size: clamp(20px, 2.7vw, 34px);
+      font-weight: 900;
+      letter-spacing: 0.04em;
+    }
+    .monument-caption {
+      margin-top: 8px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    /* Scene 2 Grid & Counters */
+    .split-grid {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr;
+      gap: 28px;
+      align-items: center;
+      margin-top: 16px;
+    }
+
+    .stat-stack {
+      display: grid;
+      gap: 14px;
+    }
+
+    .stat-box {
+      background: #FFFDF8;
+      border: 2px solid var(--ink);
+      padding: 16px 20px;
+      box-shadow: 5px 5px 0 var(--ink);
+      transform: translateX(22px);
+      opacity: 0;
+      transition: all 0.55s ease;
+    }
+    .scene.active .stat-box:nth-child(1) { transition-delay: 0.2s; transform: translateX(0); opacity: 1; }
+    .scene.active .stat-box:nth-child(2) { transition-delay: 0.45s; transform: translateX(0); opacity: 1; }
+    .scene.active .stat-box:nth-child(3) { transition-delay: 0.7s; transform: translateX(0); opacity: 1; }
+
+    .stat-num {
+      font-family: ui-monospace, monospace;
+      font-size: clamp(22px, 2.5vw, 32px);
+      font-weight: 900;
+      color: var(--brick-red);
+    }
+    .stat-label {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink);
+      margin-top: 2px;
+    }
+
+    .founders-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+    }
+    .founder-chip {
+      background: var(--ink);
+      color: #fff;
+      padding: 5px 12px;
+      border-radius: 4px;
+      font-size: 13px;
+      font-weight: 700;
+      opacity: 0;
+      transform: translateY(8px);
+      transition: all 0.4s ease;
+    }
+    .scene.active .founder-chip:nth-child(1) { transition-delay: 0.25s; opacity: 1; transform: none; }
+    .scene.active .founder-chip:nth-child(2) { transition-delay: 0.35s; opacity: 1; transform: none; }
+    .scene.active .founder-chip:nth-child(3) { transition-delay: 0.45s; opacity: 1; transform: none; }
+    .scene.active .founder-chip:nth-child(4) { transition-delay: 0.55s; opacity: 1; transform: none; }
+    .scene.active .founder-chip:nth-child(5) { transition-delay: 0.65s; opacity: 1; transform: none; }
+
+    /* Scene 3 Date Stamp & Seal */
+    .date-stamp {
+      font-family: ui-monospace, monospace;
+      font-size: clamp(38px, 6vw, 72px);
+      font-weight: 900;
+      letter-spacing: -0.02em;
+      color: var(--ink);
+      line-height: 1;
+    }
+    .seal-card {
+      margin-top: 20px;
+      display: inline-flex;
+      align-items: center;
+      gap: 18px;
+      background: var(--vox-yellow);
+      border: 2.5px solid var(--ink);
+      padding: 16px 24px;
+      box-shadow: 7px 7px 0 var(--ink);
+      max-width: 720px;
+      transform: rotate(-1deg) scale(0.94);
+      opacity: 0;
+      transition: all 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.3s;
+    }
+    .scene.active .seal-card {
+      transform: rotate(-0.6deg) scale(1);
+      opacity: 1;
+    }
+
+    /* Scene 4 SVG Red Building */
+    .red-building-wrap {
+      display: grid;
+      grid-template-columns: 1.1fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+    .svg-frame {
+      background: #FFFDF8;
+      border: 2.5px solid var(--ink);
+      box-shadow: 7px 7px 0 var(--ink);
+      padding: 14px;
+    }
+    .draw-line {
+      stroke-dasharray: 600;
+      stroke-dashoffset: 600;
+      transition: stroke-dashoffset 1.6s ease 0.25s;
+    }
+    .scene.active .draw-line {
+      stroke-dashoffset: 0;
+    }
+    .brick-fill {
+      opacity: 0;
+      transition: opacity 0.9s ease 1.1s;
+    }
+    .scene.active .brick-fill {
+      opacity: 1;
+    }
+
+    /* Scene 5 Timeline */
+    .timeline-track {
+      margin-top: 26px;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      position: relative;
+    }
+    .t-node {
+      background: #FFFDF8;
+      border: 2px solid var(--ink);
+      padding: 14px;
+      box-shadow: 5px 5px 0 var(--ink);
+      opacity: 0;
+      transform: translateY(16px);
+      transition: all 0.5s ease;
+    }
+    .scene.active .t-node:nth-child(1) { transition-delay: 0.15s; opacity: 1; transform: none; }
+    .scene.active .t-node:nth-child(2) { transition-delay: 0.35s; opacity: 1; transform: none; }
+    .scene.active .t-node:nth-child(3) { transition-delay: 0.55s; opacity: 1; transform: none; }
+    .scene.active .t-node:nth-child(4) { transition-delay: 0.75s; opacity: 1; transform: none; }
+
+    .t-year {
+      font-family: ui-monospace, monospace;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--brick-red);
+      margin-bottom: 6px;
+    }
+    .t-name {
+      font-size: 15px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
+
+    /* Subtitle Strip inside Stage */
+    .subtitle-bar {
+      position: absolute;
+      left: 24px;
+      right: 24px;
+      bottom: 16px;
+      background: rgba(22, 22, 21, 0.9);
+      color: #FAF8F4;
+      padding: 10px 18px;
+      border-radius: 6px;
+      font-size: 14px;
+      line-height: 1.5;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      z-index: 12;
+    }
+    .timecode {
+      font-family: ui-monospace, monospace;
+      font-size: 12px;
+      color: var(--vox-yellow);
+      white-space: nowrap;
+    }
+
+    /* Controls below stage */
+    .controls {
+      margin-top: 12px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      color: #E7E3DA;
+      padding: 4px 6px;
+    }
+
+    .btn-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    button.ctrl-btn {
+      background: #2A2927;
+      color: #F4EFE6;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    button.ctrl-btn:hover { background: #3A3835; }
+    button.ctrl-btn.primary {
+      background: var(--vox-yellow);
+      color: var(--ink);
+      border-color: var(--vox-yellow);
+    }
+    button.ctrl-btn.primary:hover { background: #f2da00; }
+
+    .progress-dots {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex: 1;
+      max-width: 420px;
+    }
+    .dot-btn {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.18);
+      border: none;
+      cursor: pointer;
+      overflow: hidden;
+      position: relative;
+    }
+    .dot-btn.done { background: var(--vox-yellow); }
+    .dot-btn.active::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: var(--vox-yellow);
+      transform-origin: left;
+      animation: fillBar var(--dur, 8s) linear forwards;
+    }
+    .paused .dot-btn.active::after {
+      animation-play-state: paused;
+    }
+
+    @keyframes fillBar {
+      from { transform: scaleX(0); }
+      to { transform: scaleX(1); }
+    }
+
+    @media (max-width: 780px) {
+      .scene { padding: 58px 22px 62px; }
+      .split-grid, .red-building-wrap, .timeline-track {
+        grid-template-columns: 1fr;
+        gap: 12px;
+      }
+      .stage { aspect-ratio: auto; min-height: 540px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="player-shell" id="playerShell">
+    <div class="stage">
+      <div class="vox-topbar">
+        <span class="vox-badge">VOX-STYLE EXPLAINER · TCFSH</span>
+        <span class="chapter-pill" id="chapterLabel">01 / 05 · 歷史起點</span>
+      </div>
+
+      <!-- Scene 1 -->
+      <section class="scene active" data-duration="8000" data-label="01 / 05 · 歷史起點" data-sub="1915 年之前，臺灣人子弟被排除在正規中學之外——直到臺中一中誕生。">
+        <div class="kicker">CHAPTER 01 · EDUCATION EQUALITY</div>
+        <h1 class="headline">
+          在 1915 年之前，<br />
+          臺灣人<span class="hl">沒有自己的中學</span>。
+        </h1>
+        <div class="monument-card">
+          <div class="monument-quote">「吾臺人初無中學，有則自本校始。」</div>
+          <div class="monument-caption">—— 臺中一中校門左側創校紀念碑銘文</div>
+        </div>
+      </section>
+
+      <!-- Scene 2 -->
+      <section class="scene" data-duration="9500" data-label="02 / 05 · 仕紳集資" data-sub="面對日治時期教育差別待遇，中部仕紳捐地募款，以民間力量突破總督府限制。">
+        <div class="kicker">CHAPTER 02 · GRASSROOTS MOBILIZATION</div>
+        <h2 class="headline">
+          一場由<span class="hl">臺灣仕紳</span>發起的教育平權運動
+        </h2>
+        <div class="split-grid">
+          <div>
+            <p class="subcopy">
+              日治初期普通科中學主要保留給日籍學生。臺灣仕紳體認到「教育是喚醒民族意識的根本」，歷經交涉與募資，終於促成創校。
+            </p>
+            <div class="founders-pills">
+              <span class="founder-chip">林獻堂</span>
+              <span class="founder-chip">林烈堂</span>
+              <span class="founder-chip">林熊徵</span>
+              <span class="founder-chip">辜顯榮</span>
+              <span class="founder-chip">蔡蓮舫</span>
+            </div>
+          </div>
+          <div class="stat-stack">
+            <div class="stat-box">
+              <div class="stat-num" data-count="15000">15,000 坪</div>
+              <div class="stat-label">林烈堂率先捐出大片校地</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-num" data-count="240000">24 萬+ 日圓</div>
+              <div class="stat-label">全臺及海外臺灣人共同募得</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scene 3 -->
+      <section class="scene" data-duration="8500" data-label="03 / 05 · 1915 開校" data-sub="1915 年 5 月 1 日，全臺第一所專為培育臺籍青年而設的中學正式開校。">
+        <div class="kicker">CHAPTER 03 · THE FOUNDING DAY</div>
+        <div class="date-stamp">1915.05.01</div>
+        <h2 class="headline" style="margin-top: 10px;">
+          <span class="hl">臺灣公立臺中中學校</span> 正式開校
+        </h2>
+        <div class="seal-card">
+          <div style="font-size: 32px; font-weight: 900; font-family: serif;">壹</div>
+          <div>
+            <div style="font-weight: 900; font-size: 16px;">全臺首座臺人子弟中學</div>
+            <div style="font-size: 13px; margin-top: 4px;">大正四年五月一日於臺中創立，象徵臺灣人爭取文化自主與民族尊嚴的關鍵里程碑。</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scene 4 -->
+      <section class="scene" data-duration="9500" data-label="04 / 05 · 紅樓記憶" data-sub="1917 年主校舍「紅樓」全面啟用，莊嚴的維多利亞紅磚風格成為一中人永遠的精神象徵。">
+        <div class="kicker">CHAPTER 04 · THE RED BUILDING</div>
+        <div class="red-building-wrap">
+          <div>
+            <h2 class="headline">
+              精神象徵：<span class="hl hl-red">紅樓</span>
+            </h2>
+            <p class="subcopy">
+              1915 年動工、1917 年全面啟用的主校舍「紅樓」，融合維多利亞風格與厚重入口衛塔，展現「輸人不輸陣」的民族自尊。<br /><br />
+              雖於 1970 年代因空間不足拆除改建為莊敬樓，但紅樓意象透過景賢樓設計與校友記憶代代相傳。
+            </p>
+          </div>
+          <div class="svg-frame">
+            <svg viewBox="0 0 360 210" width="100%" aria-label="臺中一中紅樓建築線條示意圖">
+              <rect class="brick-fill" x="35" y="75" width="290" height="105" fill="#C94B42" opacity="0.22" />
+              <rect class="brick-fill" x="145" y="45" width="70" height="135" fill="#B83A32" opacity="0.32" />
+              <!-- Architectural Outline -->
+              <path class="draw-line" d="M25 180 L335 180 M35 180 L35 75 L145 75 L145 45 L180 22 L215 45 L215 75 L325 75 L325 180" fill="none" stroke="#161615" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+              <path class="draw-line" d="M162 180 L162 135 Q180 118 198 135 L198 180 M62 100 L86 100 L86 128 L62 128 Z M102 100 L126 100 L126 128 L102 128 Z M234 100 L258 100 L258 128 L234 128 Z M274 100 L298 100 L298 128 L274 128 Z" fill="none" stroke="#161615" stroke-width="2.5" />
+              <text x="180" y="198" text-anchor="middle" font-size="11" font-weight="700" fill="#5C5952">THE RED BUILDING · 1917–1970s</text>
+            </svg>
+          </div>
+        </div>
+      </section>
+
+      <!-- Scene 5 -->
+      <section class="scene" data-duration="9500" data-label="05 / 05 · 百年傳承" data-sub="歷經百年更迭，臺中一中是全臺唯一從創校至今未曾更動「第一」字號的中學。">
+        <div class="kicker">CHAPTER 05 · CENTURY LEGACY</div>
+        <h2 class="headline">
+          全臺唯一未曾更動<span class="hl">「第一」</span>字號的中學
+        </h2>
+        <div class="timeline-track">
+          <div class="t-node">
+            <div class="t-year">1915</div>
+            <div class="t-name">臺灣公立<br />臺中中學校</div>
+          </div>
+          <div class="t-node">
+            <div class="t-year">1922</div>
+            <div class="t-name">臺中州立<br />臺中第一中學校</div>
+          </div>
+          <div class="t-node">
+            <div class="t-year">1945–2000</div>
+            <div class="t-name">臺灣省立 / 國立<br />臺中第一高級中學</div>
+          </div>
+          <div class="t-node" style="background: var(--vox-yellow);">
+            <div class="t-year">2017–NOW</div>
+            <div class="t-name">臺中市立<br />臺中第一高級中等學校</div>
+          </div>
+        </div>
+      </section>
+
+      <div class="subtitle-bar">
+        <span id="subtitleText">1915 年之前，臺灣人子弟被排除在正規中學之外——直到臺中一中誕生。</span>
+        <span class="timecode" id="timecode">01 / 05</span>
+      </div>
+    </div>
+
+    <div class="controls">
+      <div class="btn-group">
+        <button class="ctrl-btn" id="prevBtn" type="button">← 上一幕</button>
+        <button class="ctrl-btn primary" id="playPauseBtn" type="button">暫停</button>
+        <button class="ctrl-btn" id="nextBtn" type="button">下一幕 →</button>
+        <button class="ctrl-btn" id="ttsBtn" type="button">語音旁白：關</button>
+      </div>
+
+      <div class="progress-dots" id="progressDots" aria-label="章節進度"></div>
+    </div>
+  </div>
+
+  <script>
+    const scenes = Array.from(document.querySelectorAll('.scene'));
+    const shell = document.getElementById('playerShell');
+    const chapterLabel = document.getElementById('chapterLabel');
+    const subtitleText = document.getElementById('subtitleText');
+    const timecode = document.getElementById('timecode');
+    const playPauseBtn = document.getElementById('playPauseBtn');
+    const prevBtn = document.getElementById('prevBtn');
+    const nextBtn = document.getElementById('nextBtn');
+    const ttsBtn = document.getElementById('ttsBtn');
+    const dotsContainer = document.getElementById('progressDots');
+
+    let currentIndex = 0;
+    let isPlaying = true;
+    let ttsEnabled = false;
+    let timer = null;
+
+    // Build progress dots
+    const dots = scenes.map((scene, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dot-btn';
+      btn.style.setProperty('--dur', `${Number(scene.dataset.duration || 8000)}ms`);
+      btn.title = scene.dataset.label || `第 ${idx + 1} 幕`;
+      btn.addEventListener('click', () => goToScene(idx));
+      dotsContainer.appendChild(btn);
+      return btn;
+    });
+
+    function speak(text) {
+      if (!ttsEnabled || !('speechSynthesis' in window)) return;
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'zh-TW';
+      utter.rate = 1.05;
+      window.speechSynthesis.speak(utter);
+    }
+
+    function renderScene() {
+      scenes.forEach((s, i) => s.classList.toggle('active', i === currentIndex));
+      dots.forEach((d, i) => {
+        d.classList.remove('active', 'done');
+        if (i < currentIndex) d.classList.add('done');
+        if (i === currentIndex) {
+          // Force animation restart
+          void d.offsetWidth;
+          d.classList.add('active');
+        }
+      });
+
+      const active = scenes[currentIndex];
+      chapterLabel.textContent = active.dataset.label || '';
+      subtitleText.textContent = active.dataset.sub || '';
+      timecode.textContent = `0${currentIndex + 1} / 0${scenes.length}`;
+      speak(active.dataset.sub || '');
+    }
+
+    function scheduleNext() {
+      clearTimeout(timer);
+      if (!isPlaying) return;
+      const dur = Number(scenes[currentIndex].dataset.duration || 8000);
+      timer = setTimeout(() => {
+        currentIndex = (currentIndex + 1) % scenes.length;
+        renderScene();
+        scheduleNext();
+      }, dur);
+    }
+
+    function goToScene(idx) {
+      currentIndex = (idx + scenes.length) % scenes.length;
+      renderScene();
+      scheduleNext();
+    }
+
+    playPauseBtn.addEventListener('click', () => {
+      isPlaying = !isPlaying;
+      shell.classList.toggle('paused', !isPlaying);
+      playPauseBtn.textContent = isPlaying ? '暫停' : '播放';
+      if (isPlaying) {
+        scheduleNext();
+      } else {
+        clearTimeout(timer);
+        window.speechSynthesis?.cancel();
+      }
+    });
+
+    prevBtn.addEventListener('click', () => goToScene(currentIndex - 1));
+    nextBtn.addEventListener('click', () => goToScene(currentIndex + 1));
+
+    ttsBtn.addEventListener('click', () => {
+      ttsEnabled = !ttsEnabled;
+      ttsBtn.textContent = ttsEnabled ? '語音旁白：開' : '語音旁白：關';
+      if (ttsEnabled) {
+        speak(scenes[currentIndex].dataset.sub || '');
+      } else {
+        window.speechSynthesis?.cancel();
+      }
+    });
+
+    renderScene();
+    scheduleNext();
+  </script>
+</body>
+</html>

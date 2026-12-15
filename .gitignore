@@ -3,6 +3,9 @@ node_modules/
 frontend/dist/
 frontend/.env
 frontend/.env.local
+critical-thinking-platform/frontend/dist/
+critical-thinking-platform/frontend/.env
+critical-thinking-platform/frontend/.env.local
 
 # Python & databases
 __pycache__/
@@ -13,3 +16,6 @@ __pycache__/
 # OS & editor
 .DS_Store
 Thumbs.db
+
+# Local media assets
+photo video/

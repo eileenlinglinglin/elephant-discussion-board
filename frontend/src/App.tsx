@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Bot, MessagesSquare } from 'lucide-react';
 import { AuthModal } from './components/AuthModal';
 import { CurriculumGuideCard } from './components/CurriculumGuideCard';
+import { GuidedDialoguePanel } from './components/GuidedDialoguePanel';
 import { HeaderBar } from './components/HeaderBar';
 import { JoinQrModal } from './components/JoinQrModal';
 import { PostCard } from './components/PostCard';
@@ -21,6 +23,7 @@ export function App() {
 
   const [user, setUser] = useState<Profile | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [activeTab, setActiveTab] = useState<'dialogue' | 'board'>('dialogue');
   const [activeFilter, setActiveFilter] = useState<TrackFilter>('all');
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [authModalOpen, setAuthModalOpen] = useState(false);
@@ -165,6 +168,36 @@ export function App() {
           </div>
         )}
 
+        <div className="mb-5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dialogue')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'dialogue'
+                ? 'bg-[#4A6B53] text-white shadow-xs'
+                : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            <Bot className="h-4 w-4" />
+            引導式對話學習（至少追問兩題）
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('board')}
+            className={`inline-flex cursor-pointer items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'board'
+                ? 'bg-[#4A6B53] text-white shadow-xs'
+                : 'bg-white text-stone-700 ring-1 ring-stone-200 hover:bg-stone-100'
+            }`}
+          >
+            <MessagesSquare className="h-4 w-4" />
+            課堂討論版
+          </button>
+        </div>
+
+        {activeTab === 'dialogue' ? (
+          <GuidedDialoguePanel currentUser={user} />
+        ) : (
         <div className="grid gap-6 lg:grid-cols-12">
           <div className="space-y-4 lg:col-span-7 xl:col-span-8">
             <CurriculumGuideCard />
@@ -212,6 +245,7 @@ export function App() {
             />
           </div>
         </div>
+        )}
       </main>
 
       <AuthModal
