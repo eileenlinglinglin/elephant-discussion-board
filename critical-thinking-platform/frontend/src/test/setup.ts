@@ -26,3 +26,5 @@ const createMemoryStorage = (): Storage => {
 };
 
 vi.stubGlobal('localStorage', createMemoryStorage());
+vi.stubEnv('VITE_SUPABASE_URL', '');
+vi.stubEnv('VITE_SUPABASE_ANON_KEY', '');
